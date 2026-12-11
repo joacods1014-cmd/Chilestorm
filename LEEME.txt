@@ -1,0 +1,123 @@
+ChileStormPrediction 2.0 — actualización de datos y esquema en inglés
+
+- Los campos sin valor horario válido del modelo se muestran como N/A; no se sustituyen por cero ni por valores actuales de otra hora.
+- Los corredores del outlook solo se trazan cuando existen al menos dos puntos válidos próximos. Los huecos sin datos permanecen vacíos; no se interpolan ni se rellenan.
+- La leyenda y el panel del esquema convectivo están en inglés: Convective Signal, Low, Moderate, Moderate-High, High, Very High.
+- Los datos proceden de Open-Meteo Forecast API. Si el proveedor no entrega una variable, esa métrica queda como N/A.
+- El índice es experimental y no equivale a probabilidades ni a un outlook oficial del Storm Prediction Center (SPC).
+- La malla conserva 48 puntos (3 por región). Se reutiliza una respuesta completa guardada durante 60 minutos para evitar consultas repetidas; el estado identifica claramente esos datos como reutilizados. Al vencer ese plazo, la app consulta Open-Meteo de nuevo. Si el proveedor responde HTTP 429, se respeta Retry-After o una pausa de seguridad adaptativa.
+
+Abrir index.html en un navegador con conexión a Internet.
+
+
+MAPA VECTORIAL SUAVIZADO: se suavizó la geometría del contorno territorial mediante curvas Bézier Catmull-Rom, manteniendo el SVG vectorial para evitar pixelación al ampliar. Se ajustaron uniones y trazos para reducir esquinas visuales.
+
+
+SPC-style legend (English): 5 High (pink), 4 Moderate (red), 3 Enhanced (orange), 2 Slight (yellow), 1 Marginal (green), Thunder (very light green, unnumbered). This is an experimental Chilean environmental index, not an official SPC product.
+
+
+Actualización de leyenda SPC: Thunder verde muy claro; 1 Marginal verde; 2 Slight amarillo; 3 Enhanced naranja; 4 Moderate rojo; 5 High rosa. Los nodos aislados con datos válidos se muestran como señales puntuales localizadas; no se extrapolan a polígonos sin respaldo de datos.
+
+
+OPTIMIZACIÓN DE CONSULTA (mantiene precisión espacial y vertical)
+- Se conservan los 48 puntos (3 por cada una de las 16 regiones).
+- Se conservan todas las variables horarias termodinámicas y todos los niveles de presión/viento usados para calcular perfiles, SRH y cizalladura.
+- La consulta ahora solicita 1 día horario en vez de 2, porque el análisis utiliza la hora más cercana al momento actual; el segundo día no participaba en los cálculos.
+- Se eliminó el bloque de datos current duplicado: las métricas se calculan con las series hourly.
+- Esta reducción disminuye el volumen transferido sin reducir la malla, los niveles verticales ni las variables del análisis. No puede garantizar evitar HTTP 429 si el proveedor limita la cuota por ubicación/variables.
+
+
+GEOMETRÍA SPC MÁS LOCALIZADA E IRREGULAR
+- Las manchas se agrupan exclusivamente entre muestras de la misma región; no se fusionan entre regiones cercanas.
+- Se redujo el radio de expansión de los contornos y el tamaño de las manchas aisladas para evitar cubrir áreas extensas.
+- Se aumentó la variación orgánica del borde con curvas suavizadas, evitando círculos y formas geométricas perfectas.
+- Las capas de color continúan anidadas alrededor de la zona local. No se modifican CAPE, CIN, LI, SRH, cizalladura ni los umbrales de categoría.
+
+
+CONTROL DE CONSULTAS Y HTTP 429
+- Se mantiene intacta la malla de 48 puntos (3 por región), las variables, los niveles de presión, los cálculos y los umbrales.
+- La respuesta completa de Open-Meteo se reutiliza desde caché local durante 60 minutos. Así, abrir la app o pulsar Actualizar Outlook repetidamente no genera una nueva consulta en cada ocasión. El estado indica expresamente cuándo se están reutilizando datos guardados.
+- Si Open-Meteo responde HTTP 429, se guarda el tiempo de espera indicado por Retry-After. Si el servidor no lo informa, se aplica una pausa de seguridad adaptativa. La app no insiste durante ese periodo.
+- Al vencer la caché y la pausa, se vuelve a consultar el modelo. La caché no se presenta como una actualización recién descargada. El límite de cuota del proveedor no puede eliminarse desde el cliente.
+
+
+IRREGULARIDAD AVANZADA DE LOS CONTORNOS SPC
+Se reforzaron las variaciones orgánicas de varias escalas en el perímetro de cada mancha (armónicos suaves adicionales). Se conserva el suavizado de curvas para mantener puntas redondeadas y limpias. Todas las bandas de color comparten la misma geometría, por lo que permanecen anidadas. No se modificaron datos, cálculos, umbrales, 48 puntos ni control HTTP 429.
+
+MODALIDADES DEL MAPA (4 BOTONES)
+- Thunderstorm conserva el índice convectivo experimental original.
+- Supercell calcula un índice ambiental independiente con CAPE, cizalladura profunda, SRH 0-3 km, LCL y CIN.
+- Hail calcula un índice ambiental independiente con CAPE, lapse rate, Lifted Index, índice K, cizalladura y CIN.
+- Tornadoes calcula un índice ambiental independiente con CAPE, SRH 0-1/0-3 km, cizalladura profunda, LCL y CIN.
+- Los cuatro botones cambian la modalidad, la escala y las manchas del mapa reutilizando los mismos 48 perfiles horarios; no generan cuatro consultas distintas.
+- Los niveles Thunder–High son rangos heurísticos de potencial ambiental, NO porcentajes de probabilidad, detecciones ni categorías oficiales SPC. No predicen ocurrencia, tamaño de granizo ni ubicación exacta de tornados/supercélulas.
+- Run Outlook actualiza los datos de los 48 puntos; el control de caché de 15 minutos y la pausa HTTP 429 se mantienen.
+
+
+MITIGACIÓN ADICIONAL HTTP 429 (2026-11-05)
+- Caché local ampliada a 60 minutos.
+- Bloqueo de solicitudes entre pestañas y revalidación de caché tras obtener el bloqueo.
+- Reintentos con backoff y jitter para errores de concurrencia; lectura de Retry-After y del motivo JSON del proveedor.
+- Importante: las cachés de navegador no se comparten entre usuarios/dispositivos. Una distribución pública con muchos usuarios necesita un backend central para compartir la descarga y proteger la cuota de forma global.
+
+ACTUALIZACIÓN MULTIMODELO Y CACHÉ (2026-11-05)
+- La caché local se redujo de 60 a 15 minutos. Cada modelo tiene una caché separada, identificada por su nombre, para no confundir datos de distintas fuentes.
+- Se añadió un selector de fuente/modelo con cuatro opciones: Open-Meteo Best Match, ECMWF IFS, NOAA GFS y DWD ICON Global.
+- ECMWF IFS, NOAA GFS e ICON se solicitan como modelos individuales mediante el parámetro models de Open-Meteo Forecast API. No se mezclan ni se promedian entre sí. Cada selección descarga sus propios 48 puntos y perfiles horarios.
+- Cambiar entre Thunderstorm, Supercell, Hail y Tornadoes NO dispara nuevas consultas: cada amenaza tiene su propia función de evaluación y usa los datos del modelo actualmente seleccionado. Cambiar el modelo sí requiere descargar datos del modelo nuevo.
+- Supercell exige coincidencia de CAPE, cizalladura profunda y SRH; Hail evalúa inestabilidad y perfil térmico; Tornadoes evalúa CAPE, SRH de bajo nivel, cizalladura y LCL; Thunderstorm mantiene su índice convectivo. Si faltan ingredientes requeridos, no se dibuja una categoría.
+- Algunas variables pueden no estar disponibles para todos los modelos o plazos. En esos casos quedan como N/A y la modalidad que dependa de ellas no asigna señal; no se inventan ni se rellenan datos.
+- Las categorías son índices heurísticos experimentales de potencial ambiental, no probabilidades oficiales SPC, detecciones ni predicciones de ocurrencia.
+- Los datos se consultan a través de Open-Meteo. Fuentes técnicas: https://open-meteo.com/en/docs ; https://open-meteo.com/en/docs/single-runs-api ; https://nomads.ncep.noaa.gov/ ; https://www.ecmwf.int/en/forecasts/datasets/open-data .
+- La aplicación sigue siendo cliente local: caché y bloqueo entre pestañas no son compartidos entre dispositivos. Para evitar que muchos usuarios compitan por cuotas desde distintas instalaciones se necesita un backend central con caché compartida.
+- No se verificó la disponibilidad en vivo de cada modelo durante esta edición; comprobarlo requiere conexión y que el proveedor tenga publicado el ciclo/modelo solicitado. El estado de la app debe mostrar errores y no dibujar pronósticos si la descarga falla.
+
+
+ACTUALIZACIÓN MULTIMODELO SIMULTÁNEA (2026-11-05)
+- Se eliminó el selector de modelos: ya no se puede elegir una fuente individual.
+- ECMWF IFS + NOAA GFS Global + DWD ICON Global se solicitan juntos en el mismo parámetro models de Open-Meteo Forecast API. No se hacen tres consultas paralelas.
+- Para cada punto, las variables escalares se combinan mediante mediana entre los modelos disponibles; los vientos se combinan como componentes vectoriales u/v para evitar errores al promediar direcciones en grados.
+- Se conserva la malla de 48 puntos, el perfil vertical, las variables meteorológicas y los cuatro cálculos independientes Thunderstorm / Supercell / Hail / Tornadoes. Cambiar de amenaza solo cambia el índice evaluado; no vuelve a descargar datos.
+- Cada punto requiere al menos dos modelos disponibles para ser procesado como multimodelo. Si no existe esa cobertura, se cancela la actualización completa y no se dibuja un pronóstico parcial como si fuera consenso.
+- Caché local combinada de 15 minutos; el bloqueo evita solicitudes duplicadas entre pestañas del mismo navegador.
+- IMPORTANTE SOBRE HTTP 429: una solicitud multimodelo reduce el número de solicitudes del cliente, pero no elimina los límites externos de Open-Meteo. La caché de cada instalación no es compartida entre personas. Para proteger a todos los usuarios de una app distribuida hace falta alojar un backend/proxy central con caché compartida y límites de peticiones; no se puede desplegar ese servidor desde un ZIP local sin credenciales y hosting.
+- La API permite seleccionar varios modelos en un solo parámetro models y devuelve columnas horarias separadas por sufijo de modelo. Documentación: https://open-meteo.com/en/docs y https://github.com/open-meteo/open-meteo/blob/main/openapi/forecast.yml.
+- Validación realizada en esta edición: sintaxis JavaScript e integridad del ZIP. No se pudo verificar la respuesta de la API en vivo desde el entorno de edición.
+
+CORRECCIÓN HTTP 429 — VERSIÓN CLIENTE LOCAL SIN SERVIDOR
+- Esta edición NO incluye Cloudflare, Worker, backend ni servidor central. Se ejecuta abriendo index.html en un navegador.
+- Se conservan los 48 puntos, los tres modelos simultáneos (ECMWF IFS + NOAA GFS + DWD ICON), las variables/perfiles y las cuatro modalidades de amenaza.
+- La caché reciente continúa siendo de 15 minutos.
+- Se corrigió el tratamiento HTTP 429: ya no se hacen reintentos seguidos ante un 429. Se interpreta Retry-After tanto en segundos como en fecha HTTP y se aplica una pausa compartida entre pestañas del mismo navegador.
+- Si existe una descarga completa guardada de hasta 6 horas, la app puede seguir mostrando ese conjunto mientras el proveedor limita las consultas. El estado lo identifica expresamente como DATOS ANTIGUOS y muestra su antigüedad; no se presentan como actuales. Si no existe copia, se informa del error y no se dibuja un pronóstico inventado.
+- La caché y el bloqueo son locales a cada navegador/dispositivo. Sin servidor central no se puede compartir una descarga entre usuarios distintos ni garantizar que el proveedor nunca aplique HTTP 429, especialmente si varias personas consultan desde una misma IP pública.
+- Validación de esta edición: sintaxis JavaScript e integridad del ZIP. No se pudo probar una descarga meteorológica en vivo desde el entorno de edición.
+
+
+CORRECCIÓN DEL MAPA VECTORIAL Y REGIONES
+- El mapa SVG vectorial permanece integrado dentro de index.html y funciona sin conexión para la cartografía.
+- Se corrigió la asociación vertical de las 16 regiones: ahora usa intervalos territoriales norte-sur revisados, no el punto central de cada región.
+- Los controles de selección, zoom, arrastre y los cálculos meteorológicos se mantienen.
+- La capa cartográfica es local; la descarga de datos meteorológicos sigue requiriendo Internet, como antes.
+- Nota: los intervalos de selección son una aproximación latitudinal dentro del contorno SVG; no sustituyen un catastro oficial de polígonos regionales detallados.
+
+
+ACTUALIZACIÓN CARTOGRÁFICA BCN
+- Mapa vectorial SVG integrado y sin conexión para visualizar la cartografía.
+- Se reemplazó el mapa anterior por polígonos regionales derivados del Shapefile Regional de la BCN adjuntado por el usuario.
+- Las 16 regiones tienen geometrías independientes y selección por polígono real; ya no se usan bandas latitudinales.
+- Las coordenadas de análisis regional se recalcularon desde un punto interior de la geometría de cada región.
+- Se incluyen los polígonos insulares regionales relevantes en el marco continental; se excluyen fragmentos minúsculos para mantener rendimiento.
+- Los datos de pronóstico meteorológico continúan requiriendo Internet.
+
+
+CORRECCIÓN MULTIMODELO (v10)
+- Corregida la construcción de la malla de 48 ubicaciones con validación de coordenadas por región; ya no se desestructura una coordenada inexistente.
+- Se valida la respuesta JSON de Open-Meteo y se informa qué modelo falta cuando la cobertura no alcanza.
+- Se mantiene la consulta conjunta de ECMWF IFS, NOAA GFS y DWD ICON Global y el consenso multimodelo sobre el mapa.
+- Se renovó la clave de caché para evitar reutilizar respuestas de versiones anteriores.
+
+
+CORRECCIÓN DE CATÁLOGO REGIONAL
+- Se unificó el nombre canónico de la Región del Libertador General Bernardo de O'Higgins entre la lista de regiones, las coordenadas y el mapa.
+- Se conserva la malla completa de 16 regiones y 48 puntos (3 por región); no se alteran variables, modelos, cálculos ni umbrales.
